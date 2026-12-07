@@ -119,9 +119,15 @@ def check_wp():
     password = os.environ.get("DATALOKA_WP_APP_PASSWORD")
     if not user or not password:
         raise RuntimeError("MISSING")
-    u = checked(requests.get("https://dataloka.id/wp-json/wp/v2/users/me",
-                             auth=(user, password), timeout=25, allow_redirects=False,
-                             params={"context": "edit", "_fields": "id,capabilities"}))
+    from dataloka_editorial_publisher import WPClient
+    try:
+        u = WPClient(user, password).call("GET", "users/me", {"context": "edit", "_fields": "id,capabilities"})
+    except RuntimeError as err:
+        import re
+        code = re.match(r"WordPress HTTP ([1-5][0-9][0-9])\b", str(err))
+        if code:
+            raise RuntimeError("HTTP " + code.group(1)) from None
+        raise
     if not u.get("id") or not all((u.get("capabilities") or {}).get(k) for k in (
         "edit_posts", "publish_posts", "upload_files")):
         raise RuntimeError("NO_ROLE")
