@@ -1,5 +1,7 @@
 # Dataloka Manual Publisher
 
-Repositori publik untuk pratinjau alur manual draf BPS dan berita harga emas. Saat ini workflow hanya menjalankan pengujian dengan data sintetis dan tidak menulis ke WordPress. Tidak ada jadwal otomatis, data draf, atau kredensial di repo ini.
+Repo publik untuk kode **draf BPS** dan **berita harga emas**. Tidak ada jadwal penerbitan. Workflow publik hanya mengeluarkan status umum: log rinci, hasil draf, riwayat kerja, dan aset tetap privat.
 
-Setelah dependensi `requests` dan `beautifulsoup4` terpasang, jalankan `python -m unittest discover -s bps_evergreen` dan `python -m unittest discover -s tests`.
+- `validate.yml`: pengujian dengan data sintetis. Tidak memakai secrets atau menulis ke WordPress.
+- `manual.yml`: hanya dipicu manual dari cabang utama oleh pemilik. Mode bawaan `check` memeriksa akses tanpa menulis.
+- Publikasi produksi tetap dikunci sampai akses, state privat, dan penghentian jalur lama selesai diverifikasi.

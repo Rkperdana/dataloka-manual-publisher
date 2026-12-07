@@ -1,4 +1,9 @@
 __pycache__/
-bps-output/
 *.pyc
 .env
+.private-gold-sha
+bps-output/
+bps_evergreen/slot_ledger.json
+bps_evergreen/assets/
+data/gold-history.json
+assets/gold/

@@ -1,0 +1,73 @@
+name: Dataloka | BPS dan emas manual
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Verifikasi tanpa menulis, buat draf BPS, atau terbitkan emas
+        type: choice
+        options: [check, bps, gold]
+        default: check
+      slot:
+        description: Slot BPS hari ini (WIB)
+        type: choice
+        options: ['0630', '1130', '1600']
+        default: '0630'
+permissions:
+  contents: read
+concurrency:
+  group: dataloka-manual-publishers
+  cancel-in-progress: false
+jobs:
+  manual:
+    if: github.ref == 'refs/heads/main' && github.actor == 'Rkperdana'
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'Pillow==12.0.0' 'requests==2.32.5' 'beautifulsoup4>=4.12,<5'
+      - name: Check or run approved task
+        env:
+          TASK: ${{ inputs.task }}
+          SLOT: ${{ inputs.slot }}
+          MANUAL_PUBLISH_ENABLED: ${{ vars.MANUAL_PUBLISH_ENABLED }}
+          BPS_API_KEY: ${{ secrets.BPS_API_KEY }}
+          DATALOKA_WP_USERNAME: ${{ secrets.DATALOKA_WP_USERNAME }}
+          DATALOKA_WP_APP_PASSWORD: ${{ secrets.DATALOKA_WP_APP_PASSWORD }}
+          MANUAL_STATE_TOKEN: ${{ secrets.MANUAL_STATE_TOKEN }}
+          MANUAL_STATE_REPOSITORY: Rkperdana/dataloka-manual-state
+        run: |
+          set -euo pipefail
+          if [ "$TASK" != check ] && [ "$MANUAL_PUBLISH_ENABLED" != true ]; then
+            echo 'Production cutover has not been enabled.'
+            exit 1
+          fi
+          python scripts/private_state.py "$TASK"
+          [ "$TASK" != check ] || exit 0
+          log="$(mktemp)"
+          trap 'rm -f "$log" .private-gold-sha' EXIT
+          unset GITHUB_STEP_SUMMARY GITHUB_OUTPUT
+          case "$TASK" in
+            bps)
+              case "$SLOT" in 0630|1130|1600) ;; *) exit 1 ;; esac
+              if ! BPS_ALLOW_DRAFTS=true python bps_evergreen/publisher.py --slot "$SLOT" --draft >"$log" 2>&1; then
+                echo 'BPS draft operation needs review in the private ledger.'
+                exit 1
+              fi
+              if grep -q '^BPS_DRAFT_CONFIRMED ' "$log"; then
+                echo 'BPS draft verified privately.'
+              elif grep -q 'SLOT_ALREADY_COMPLETED' "$log"; then
+                echo 'BPS slot already has a verified entry.'
+              else echo 'BPS slot was not due or did not produce a new draft.'; fi ;;
+            gold)
+              if ! MANUAL_STATE_REQUIRED=1 GOLD_PUBLISH_ENABLED=true GOLD_TEMPLATE_V2_READY=true python scripts/gold_publisher.py --history data/gold-history.json --publish >"$log" 2>&1; then
+                echo 'Gold publication needs review in the private ledger.'
+                exit 1
+              fi
+              echo 'Gold workflow finished; verify the public article or private ledger.' ;;
+            *) exit 1 ;;
+          esac
