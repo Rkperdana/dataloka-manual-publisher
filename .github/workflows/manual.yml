@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   manual:
-    if: github.ref == 'refs/heads/main' && github.actor == 'Rkperdana' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Verify manual publisher credentials without content writes')
+    if: github.ref == 'refs/heads/main' && github.actor == 'Rkperdana' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Diagnose manual publisher access and verify private state write')
     runs-on: ubuntu-latest
     timeout-minutes: 22
     steps:
