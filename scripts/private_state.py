@@ -72,32 +72,82 @@ def prepare(mode):
         for path in BPS_ASSETS:
             materialize(path)
 
-def check_credentials():
-    from dataloka_editorial_publisher import WPClient
-    w = WPClient(os.environ.get("DATALOKA_WP_USERNAME"), os.environ.get("DATALOKA_WP_APP_PASSWORD"))
-    u = w.call("GET", "users/me", {"context": "edit", "_fields": "id,capabilities"})
+def checked(r, expected=(200,)):
+    if r.status_code not in expected:
+        raise RuntimeError("HTTP " + str(r.status_code))
+    return r.json()
+
+def safe_check(name, op):
+    try:
+        op()
+        print(name + ": OK", flush=True)
+        return True
+    except Exception as err:
+        # Exceptions, URLs and paths are never copied into public logs.
+        import re
+        msg = str(err)
+        public = msg if re.fullmatch(r"HTTP [1-5][0-9][0-9]|MISSING|PRIVATE_ONLY|NO_ROLE|INVALID_RESPONSE", msg) else type(err).__name__
+        print(name + ": FAIL " + public, flush=True)
+        return False
+
+def check_state():
+    if not os.environ.get("MANUAL_STATE_TOKEN"):
+        raise RuntimeError("MISSING")
+    x = checked(requests.get(API, headers=headers(), timeout=15, allow_redirects=False))
+    if x.get("private") is not True:
+        raise RuntimeError("PRIVATE_ONLY")
+    for path, field in ((BPS, "slots"), (GOLD, "dates")):
+        d = checked(requests.get(API + "/contents/" + path, params={"ref": "main"},
+                                 headers=headers(), timeout=20, allow_redirects=False))
+        if not isinstance(json.loads(base64.b64decode(d["content"])).get(field), dict):
+            raise RuntimeError("INVALID_RESPONSE")
+
+def check_state_write():
+    addr = API + "/contents/checks/access.json"
+    r = requests.get(addr, params={"ref": "main"}, headers=headers(),
+                     timeout=20, allow_redirects=False)
+    payload = {"message": "Verify private state write access",
+               "content": base64.b64encode(b'{"write_check": true}').decode(),
+               "branch": "main"}
+    if r.status_code != 404:
+        payload["sha"] = checked(r)["sha"]
+    checked(requests.put(addr, json=payload, headers=headers(), timeout=25,
+                         allow_redirects=False), (200, 201))
+
+def check_wp():
+    user = os.environ.get("DATALOKA_WP_USERNAME")
+    password = os.environ.get("DATALOKA_WP_APP_PASSWORD")
+    if not user or not password:
+        raise RuntimeError("MISSING")
+    u = checked(requests.get("https://dataloka.id/wp-json/wp/v2/users/me",
+                             auth=(user, password), timeout=25, allow_redirects=False,
+                             params={"context": "edit", "_fields": "id,capabilities"}))
     if not u.get("id") or not all((u.get("capabilities") or {}).get(k) for k in (
-         "edit_posts", "publish_posts", "upload_files")):
-        raise RuntimeError("WordPress permissions incomplete")
-    if not os.environ.get("BPS_API_KEY"):
-        raise RuntimeError("BPS credential missing")
+        "edit_posts", "publish_posts", "upload_files")):
+        raise RuntimeError("NO_ROLE")
+
+def check_bps():
     from urllib.parse import quote
-    key = quote(os.environ["BPS_API_KEY"], safe="")
-    r = requests.get("https://webapi.bps.go.id/v1/api/list/model/var/domain/0000/page/1/key/" + key,
-                     timeout=(8, 25), allow_redirects=False)
-    if r.status_code != 200 or r.json().get("status") != "OK":
-        raise RuntimeError("BPS API check did not pass")
-    print("WordPress, BPS API and private ledgers verified without writing.")
+    key = os.environ.get("BPS_API_KEY")
+    if not key:
+        raise RuntimeError("MISSING")
+    link = "https://webapi.bps.go.id/v1/api/list/model/th/domain/0000/var/1402/key/" + quote(key, safe="")
+    j = checked(requests.get(link, params={"lang": "ind", "page": 1},
+                             timeout=(8, 25), allow_redirects=False))
+    if j.get("status") != "OK" or j.get("data-availability") != "available":
+        raise RuntimeError("INVALID_RESPONSE")
 
 if __name__ == "__main__":
     import sys
+    mode = sys.argv[1]
+    if mode == "check":
+        results = [safe_check("STATE_READ", check_state), safe_check("WORDPRESS", check_wp), safe_check("BPS_API", check_bps)]
+        success = all(results) and safe_check("STATE_WRITE", check_state_write)
+        sys.exit(0 if success else 1)
     try:
-        mode = sys.argv[1]
-        if mode not in ("check", "gold", "bps"):
+        if mode not in ("bps", "gold"):
             raise RuntimeError("Unknown mode")
         prepare(mode)
-        if mode == "check":
-            check_credentials()
     except Exception:
-        print("Private state or credential check did not pass.", file=sys.stderr)
+        print("Private state preparation did not pass.", file=sys.stderr)
         sys.exit(1)
