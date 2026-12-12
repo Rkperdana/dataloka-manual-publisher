@@ -37,6 +37,8 @@ CURATED_SOCIAL = [
      "unit": "persen", "allowed_units": ["persen", "percent", "%"], "max": 100, "min_year": 2025, "tags": ["bps", "perumahan", "susenas"]},
 ]
 CATALOG = [
+    # Official BPS table candidates. Exact API metadata and 38 numeric rows are still required.
+    {"id":491,"label":"Produksi Telur Ayam Petelur menurut Provinsi","name":"Produksi Telur Ayam Petelur","slug":"produksi-telur-ayam-petelur-provinsi","source":"https://www.bps.go.id/id/statistics-table/2/NDkxIzI%3D/produksi-telur-ayam-petelur-menurut-provinsi-ton.html","unit":"ton","allowed_units":["ton","tons","ton/tons","ton (tons)"],"region_dimension":["provinsi","province","38 provinsi","wilayah","provinsi/kabupaten/kota/indonesia"],"max":100000000,"min_year":2025,"tags":["bps","peternakan","telur"]},
     {"id": 494, "retired": True, "label": "[Metode Baru] Indeks Pembangunan Manusia (IPM) menurut Provinsi",
      "name": "Indeks Pembangunan Manusia (IPM)", "slug": "provinsi-ipm-tertinggi",
      "source": "https://www.bps.go.id/id/statistics-table/2/NDk0IzI%3D/rata-rata-lama-sekolah-menurut-provinsi.html",
@@ -984,7 +986,7 @@ def main():
         dynamic=[]
         report.append({"result":"discovery-blocked","reason":"Katalog dinamis belum tersedia; gunakan katalog terverifikasi"})
     used = {(item.get("indicator_id"), str(item.get("period"))) for item in read_slot_ledger()["slots"].values() if item.get("status") in LEDGER_TERMINAL}
-    candidates = [item for item in CURATED_SOCIAL + dynamic[:16] + fallback if (item.get("id"), str(item.get("period", ""))) not in used]
+    candidates = [item for item in CURATED_SOCIAL + fallback + dynamic if (item.get("id"), str(item.get("period", ""))) not in used]
     for cfg in candidates:
         try:
             if cfg.get("dynamic"):
